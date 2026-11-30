@@ -28,6 +28,20 @@ const T = require('./_tiktok');
 const D = require('./_directos');
 
 const BUSCAR = '/order/202309/orders/search';
+
+/* CORTE TEMPORAL POR FECHA - 30 nov 2026. QUITAR CUANDO SE HAYA IMPRIMIDO.
+ * Alemania tiene pendientes de dos directos: el del 27 nov (prendas en Munich)
+ * y el del 29 nov (prendas en Rotterdam, pero anunciadas con el almacen de
+ * Munich). Si se leen juntos, los 12 compradores que compraron los dos dias
+ * se juntan en un solo paquete con prendas en dos paises. Con este corte,
+ * billys_de solo ve los pedidos creados ANTES de la fecha: el 27 nov se
+ * imprime en Munich y el 29 nov queda intacto para despues. */
+const CORTE_HASTA = { billys_de: Math.floor(Date.parse('2026-11-28T00:00:00+01:00') / 1000) };
+const antesDelCorte = (cuenta, segundos) => {
+  const c = CORTE_HASTA[cuenta];
+  return !c || !segundos || Number(segundos) < c;
+};
+
 const LIMITE_MS = 8000;
 const POR_PAGINA = 50;
 
@@ -181,7 +195,10 @@ module.exports = puerta(async (req, res) => {
     if (Date.now() - t0 > LIMITE_MS) { corto = true; break; }
   }
 
-  const pedidos = [...porId.values()];
+  const todos = [...porId.values()];
+  const pedidos = todos.filter((p) => antesDelCorte(cuenta, p.creado ? p.creado / 1000 : 0));
+  const cortados = todos.length - pedidos.length;
+  if (cortados && total != null) total = Math.max(0, total - cortados);
 
   /* EL ROTULO DE LA CUENTA, QUE ES LO QUE LEE QUIEN RECOGE.
    *
@@ -270,6 +287,7 @@ module.exports = puerta(async (req, res) => {
     total,
     leidas,
     siguiente: corto ? token : '',
+    cortados,
     sigue: corto,
     ms: Date.now() - t0
   });

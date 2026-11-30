@@ -188,6 +188,12 @@ async function todosLosPedidos(cuenta, t0, desdeFuera) {
    * para lo pendiente, y lo enviado se lleva lo que sobre.
    * ========================================================================= */
   const pend = await unEstado(cuenta, t0, 'AWAITING_SHIPMENT', null, LIMITE_PENDIENTES_MS);
+  {
+    const antes = pend.pedidos.length;
+    pend.pedidos = pend.pedidos.filter((o) => antesDelCorte(cuenta, o.create_time));
+    const fuera = antes - pend.pedidos.length;
+    if (fuera && pend.total != null) pend.total = Math.max(0, pend.total - fuera);
+  }
 
   /* 2. Y lo YA ENVIADO DE ESTA MISMA REMESA.
    *
@@ -254,6 +260,20 @@ const DETALLE = (id) => '/fulfillment/202309/packages/' + encodeURIComponent(id)
 const ENVIAR = (id) => '/fulfillment/202309/packages/' + encodeURIComponent(id) + '/ship';
 const DOCUMENTO = (id) => '/fulfillment/202309/packages/' + encodeURIComponent(id) + '/shipping_documents';
 const COMBINAR = '/fulfillment/202309/packages/combine';
+
+/* CORTE TEMPORAL POR FECHA - 30 nov 2026. QUITAR CUANDO SE HAYA IMPRIMIDO.
+ * Alemania tiene pendientes de dos directos: el del 27 nov (prendas en Munich)
+ * y el del 29 nov (prendas en Rotterdam, pero anunciadas con el almacen de
+ * Munich). Si se leen juntos, los 12 compradores que compraron los dos dias
+ * se juntan en un solo paquete con prendas en dos paises. Con este corte,
+ * billys_de solo ve los pedidos creados ANTES de la fecha: el 27 nov se
+ * imprime en Munich y el 29 nov queda intacto para despues. */
+const CORTE_HASTA = { billys_de: Math.floor(Date.parse('2026-11-28T00:00:00+01:00') / 1000) };
+const antesDelCorte = (cuenta, segundos) => {
+  const c = CORTE_HASTA[cuenta];
+  return !c || !segundos || Number(segundos) < c;
+};
+
 
 /* ===========================================================================
  * JUNTAR LOS PEDIDOS DE UN COMPRADOR EN UN SOLO BULTO
