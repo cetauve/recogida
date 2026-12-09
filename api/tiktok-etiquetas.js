@@ -188,6 +188,12 @@ async function todosLosPedidos(cuenta, t0, desdeFuera) {
    * para lo pendiente, y lo enviado se lleva lo que sobre.
    * ========================================================================= */
   const pend = await unEstado(cuenta, t0, 'AWAITING_SHIPMENT', null, LIMITE_PENDIENTES_MS);
+  {
+    const antes = pend.pedidos.length;
+    pend.pedidos = pend.pedidos.filter((o) => antesDelCorte(cuenta, o.create_time));
+    const fuera = antes - pend.pedidos.length;
+    if (fuera && pend.total != null) pend.total = Math.max(0, pend.total - fuera);
+  }
 
   /* 2. Y lo YA ENVIADO DE ESTA MISMA REMESA.
    *
@@ -254,6 +260,18 @@ const DETALLE = (id) => '/fulfillment/202309/packages/' + encodeURIComponent(id)
 const ENVIAR = (id) => '/fulfillment/202309/packages/' + encodeURIComponent(id) + '/ship';
 const DOCUMENTO = (id) => '/fulfillment/202309/packages/' + encodeURIComponent(id) + '/shipping_documents';
 const COMBINAR = '/fulfillment/202309/packages/combine';
+
+/* CORTE TEMPORAL POR FECHA - 9 dic 2026 (directo del 8 dic, Alemania). QUITAR CUANDO SE HAYA IMPRIMIDO.
+ * Alemania tiene pendientes de dos directos: el del 7 dic (89 pedidos, sin fichas
+ * del sistema de Billy's) y el del 8 dic (119 pedidos, con fichas). Aaron quiere
+ * imprimir SOLO el del 8. Con este corte, billys_de solo ve los pedidos creados
+ * DESDE el 8 dic 00:00 (hora de Madrid). Los del 7 quedan intactos para despues. */
+const CORTE_DESDE = { billys_de: Math.floor(Date.parse('2026-12-08T00:00:00+01:00') / 1000) };
+const antesDelCorte = (cuenta, segundos) => {
+  const c = CORTE_DESDE[cuenta];
+  return !c || !segundos || Number(segundos) >= c;
+};
+
 
 /* ===========================================================================
  * JUNTAR LOS PEDIDOS DE UN COMPRADOR EN UN SOLO BULTO

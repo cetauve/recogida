@@ -28,6 +28,18 @@ const T = require('./_tiktok');
 const D = require('./_directos');
 
 const BUSCAR = '/order/202309/orders/search';
+
+/* CORTE TEMPORAL POR FECHA - 9 dic 2026 (directo del 8 dic, Alemania). QUITAR CUANDO SE HAYA IMPRIMIDO.
+ * Alemania tiene pendientes de dos directos: el del 7 dic (89 pedidos, sin fichas
+ * del sistema de Billy's) y el del 8 dic (119 pedidos, con fichas). Aaron quiere
+ * imprimir SOLO el del 8. Con este corte, billys_de solo ve los pedidos creados
+ * DESDE el 8 dic 00:00 (hora de Madrid). Los del 7 quedan intactos para despues. */
+const CORTE_DESDE = { billys_de: Math.floor(Date.parse('2026-12-08T00:00:00+01:00') / 1000) };
+const antesDelCorte = (cuenta, segundos) => {
+  const c = CORTE_DESDE[cuenta];
+  return !c || !segundos || Number(segundos) >= c;
+};
+
 const LIMITE_MS = 8000;
 const POR_PAGINA = 50;
 
@@ -181,7 +193,10 @@ module.exports = puerta(async (req, res) => {
     if (Date.now() - t0 > LIMITE_MS) { corto = true; break; }
   }
 
-  const pedidos = [...porId.values()];
+  const todos = [...porId.values()];
+  const pedidos = todos.filter((p) => antesDelCorte(cuenta, p.creado ? p.creado / 1000 : 0));
+  const cortados = todos.length - pedidos.length;
+  if (cortados && total != null) total = Math.max(0, total - cortados);
 
   /* EL ROTULO DE LA CUENTA, QUE ES LO QUE LEE QUIEN RECOGE.
    *
@@ -270,6 +285,7 @@ module.exports = puerta(async (req, res) => {
     total,
     leidas,
     siguiente: corto ? token : '',
+    cortados,
     sigue: corto,
     ms: Date.now() - t0
   });
